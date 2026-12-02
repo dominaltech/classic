@@ -713,7 +713,7 @@
     document.getElementById('qtyVal').textContent = qty;
   }
 
-  function addToCartTrigger() {
+  function addToCartTrigger(redirectToCart = true) {
     if (!currentProduct) return;
     if (!selectedSize) {
       if (typeof window.showToast === 'function') {
@@ -731,6 +731,9 @@
       size: selectedSize,
       quantity: qty
     });
+    if (redirectToCart) {
+      window.location.href = 'cart.html';
+    }
   }
 
   function buyNowTrigger() {
@@ -743,7 +746,7 @@
       }
       return;
     }
-    addToCartTrigger();
+    addToCartTrigger(false);
     window.location.href = 'checkout.html';
   }
 

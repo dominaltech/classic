@@ -1,5 +1,5 @@
 // CLASSIC STOREFRONT SERVICE WORKER (V9 - FAST AUTO SLIDER SPEED 1.5S)
-const STATIC_CACHE_NAME = 'classic-storefront-v10';
+const STATIC_CACHE_NAME = 'classic-storefront-v11';
 const MEDIA_CACHE_NAME = 'classic-media-v4';
 
 const STATIC_ASSETS = [
