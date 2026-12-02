@@ -159,6 +159,7 @@
       let existingIndex = cart.findIndex(i => i.id === item.id && i.size === item.size);
       if (existingIndex > -1) {
         cart[existingIndex].quantity += (item.quantity || 1);
+        cart[existingIndex].price = parseFloat(item.price);
       } else {
         cart.push({
           id: item.id,

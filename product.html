@@ -674,6 +674,13 @@
     if (selectedSize && window.variantPriceMap && window.variantPriceMap[selectedSize] !== undefined) {
       return window.variantPriceMap[selectedSize];
     }
+    if (selectedSize) {
+      const m = String(selectedSize).match(/(\d+(?:\.\d+)?)/);
+      const meters = m ? parseFloat(m[1]) : null;
+      if (meters && meters > 0) {
+        return Math.round(currentProduct.price * meters * 100) / 100;
+      }
+    }
     return currentProduct.price;
   }
 
