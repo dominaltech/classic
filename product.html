@@ -467,13 +467,21 @@
         .select('*')
         .eq('product_id', productId);
 
-      // List of { size: string, isInStock: boolean }
+      // List of { size: string, isInStock: boolean, price: number|null }
       let variantList = [];
+      window.variantPriceMap = {};
       if (variants && variants.length > 0) {
-        variantList = variants.map(v => ({
-          size: v.size,
-          isInStock: v.is_in_stock !== false && (v.stock_quantity === null || v.stock_quantity === undefined || v.stock_quantity > 0)
-        }));
+        variantList = variants.map(v => {
+          const vPrice = (v.price_override !== null && v.price_override !== undefined) ? parseFloat(v.price_override) : null;
+          if (vPrice !== null && !isNaN(vPrice)) {
+            window.variantPriceMap[v.size] = vPrice;
+          }
+          return {
+            size: v.size,
+            isInStock: v.is_in_stock !== false && (v.stock_quantity === null || v.stock_quantity === undefined || v.stock_quantity > 0),
+            price: vPrice
+          };
+        });
       } else {
         // Fallback cloth material cut lengths in meters
         variantList = [
@@ -491,6 +499,9 @@
       } else {
         selectedSize = null;
       }
+      const initialDisplayPrice = (selectedSize && window.variantPriceMap && window.variantPriceMap[selectedSize] !== undefined)
+        ? window.variantPriceMap[selectedSize]
+        : product.price;
 
       // 4. Render Rich PDP Layout with Slider & Thumbnails
       container.innerHTML = `
@@ -527,7 +538,7 @@
             <span style="font-size:11px;font-weight:700;color:var(--sale-red);letter-spacing:1px;text-transform:uppercase;">PREMIUM CLOTH MATERIAL</span>
             <h1 style="font-family:var(--font-heading);font-size:2rem;font-weight:700;line-height:1.2;">${product.name}</h1>
             <div style="display:flex;align-items:baseline;gap:12px;">
-              <span style="font-size:1.6rem;font-weight:700;" id="pdpPriceVal">₹${product.price}</span>
+              <span style="font-size:1.6rem;font-weight:700;" id="pdpPriceVal">₹${initialDisplayPrice}</span>
               ${product.mrp ? `<span style="text-decoration:line-through;color:var(--text-muted);font-size:1rem;">₹${product.mrp}</span>` : ''}
               ${product.mrp ? `<span style="color:var(--sale-red);font-weight:700;font-size:0.9rem;">${Math.round(((product.mrp - product.price)/product.mrp)*100)}% OFF</span>` : ''}
             </div>
@@ -658,6 +669,14 @@
     }, { passive: true });
   }
 
+  function getActiveSizePrice() {
+    if (!currentProduct) return 0;
+    if (selectedSize && window.variantPriceMap && window.variantPriceMap[selectedSize] !== undefined) {
+      return window.variantPriceMap[selectedSize];
+    }
+    return currentProduct.price;
+  }
+
   function handleSizeClick(btn, size, isInStock) {
     if (!isInStock) {
       if (typeof window.showToast === 'function') {
@@ -675,6 +694,11 @@
     selectedSize = size;
     const label = document.getElementById('selectedSizeLabel');
     if (label) label.innerHTML = `Size: <strong>${size}</strong>`;
+
+    const priceVal = document.getElementById('pdpPriceVal');
+    if (priceVal) {
+      priceVal.textContent = `₹${getActiveSizePrice()}`;
+    }
   }
 
   function changeQty(delta) {
@@ -695,7 +719,7 @@
     window.UR_CART.add({
       id: currentProduct.id,
       name: currentProduct.name,
-      price: currentProduct.price,
+      price: getActiveSizePrice(),
       image: currentProduct.main_image,
       size: selectedSize,
       quantity: qty
