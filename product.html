@@ -493,15 +493,7 @@
         ];
       }
 
-      const inStockVariants = variantList.filter(v => v.isInStock);
-      if (inStockVariants.length > 0) {
-        selectedSize = inStockVariants[0].size;
-      } else {
-        selectedSize = null;
-      }
-      const initialDisplayPrice = (selectedSize && window.variantPriceMap && window.variantPriceMap[selectedSize] !== undefined)
-        ? window.variantPriceMap[selectedSize]
-        : product.price;
+      selectedSize = null;
 
       // 4. Render Rich PDP Layout with Slider & Thumbnails
       container.innerHTML = `
@@ -538,7 +530,7 @@
             <span style="font-size:11px;font-weight:700;color:var(--sale-red);letter-spacing:1px;text-transform:uppercase;">PREMIUM CLOTH MATERIAL</span>
             <h1 style="font-family:var(--font-heading);font-size:2rem;font-weight:700;line-height:1.2;">${product.name}</h1>
             <div style="display:flex;align-items:baseline;gap:12px;">
-              <span style="font-size:1.6rem;font-weight:700;" id="pdpPriceVal">₹${initialDisplayPrice}</span>
+              <span style="font-size:1.6rem;font-weight:700;" id="pdpPriceVal">₹${product.price} <span style="font-size:0.9rem;font-weight:500;color:var(--text-muted);">/ meter</span></span>
               ${product.mrp ? `<span style="text-decoration:line-through;color:var(--text-muted);font-size:1rem;">₹${product.mrp}</span>` : ''}
               ${product.mrp ? `<span style="color:var(--sale-red);font-weight:700;font-size:0.9rem;">${Math.round(((product.mrp - product.price)/product.mrp)*100)}% OFF</span>` : ''}
             </div>
@@ -549,7 +541,7 @@
             <div>
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                 <label style="font-weight:700;font-size:12px;letter-spacing:0.5px;text-transform:uppercase;display:block;margin-bottom:0;">Select Fabric Cut Length (Meters)</label>
-                <span id="selectedSizeLabel" style="font-size:12px; font-weight:700; color:var(--text-muted);">Cut: <strong>${selectedSize || 'Standard Cut'}</strong></span>
+                <span id="selectedSizeLabel" style="font-size:12px; font-weight:700; color:var(--text-muted);">Cut: <strong>${selectedSize || 'Select Size'}</strong></span>
               </div>
               <p style="font-size:11px; color:var(--text-muted); margin-bottom:8px;">1.2M (Nehru Jacket) · 1.6M (Shirt) · 2.0M (Pant) · 2.5M (Kurta) · 3.0M (Suit/Blazer)</p>
               <div style="display:flex;gap:10px;flex-wrap:wrap;">
