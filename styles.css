@@ -2110,6 +2110,90 @@ svg { display: block; }
 }
 
 /* ============================================
+   CLASSIC REEL SHOWCASE SECTION (INSTAGRAM REEL) — ROYAL GALLERY
+   ============================================ */
+.classic-reel-section {
+  padding: 48px 0;
+  background: var(--bg-secondary);
+  border-top: 1.5px solid var(--border);
+  border-bottom: 1.5px solid var(--border);
+}
+.classic-reel-container {
+  max-width: 520px;
+  margin: 0 auto;
+  text-align: center;
+}
+.classic-reel-card {
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+  background: var(--bg);
+  border: 1.5px solid var(--border-dark);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 16px 44px rgba(34, 19, 12, 0.14);
+}
+.classic-reel-frame {
+  width: 100%;
+  background: #000;
+  position: relative;
+}
+.classic-reel-iframe {
+  width: 100%;
+  height: 560px;
+  border: 0;
+  display: block;
+  background: #000;
+}
+.classic-reel-cta-wrap {
+  padding: 14px 16px;
+  background: var(--bg);
+  border-top: 1.5px solid var(--border);
+}
+.classic-reel-buy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 13px 22px;
+  background: var(--dark-brown);
+  color: #FAF5EE;
+  border: 1.5px solid var(--gold-accent);
+  border-radius: 8px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgba(34, 19, 12, 0.22);
+  transition: all 0.22s ease;
+}
+.classic-reel-buy-btn:hover,
+.classic-reel-buy-btn:active {
+  background: var(--dark-brown-hover);
+  color: var(--gold-accent);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(34, 19, 12, 0.3);
+}
+@media (max-width: 768px) {
+  .classic-reel-section {
+    padding: 26px 0 32px;
+  }
+  .classic-reel-card {
+    max-width: 100%;
+    border-radius: 14px;
+  }
+  .classic-reel-iframe {
+    height: 500px;
+  }
+  .classic-reel-cta-wrap {
+    padding: 12px 14px;
+  }
+}
+
+/* ============================================
    CLASSIC VIDEO SHOWCASE SECTION (classic.mp4) — ROYAL GALLERY
    ============================================ */
 .classic-video-section {

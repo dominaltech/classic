@@ -206,31 +206,32 @@
     </div>
   </section>
 
-  <!-- FEATURED BRAND VIDEO SHOWCASE (classic.mp4) -->
-  <section class="classic-video-section" id="classicVideoSection" aria-label="Brand Video Showcase">
+  <!-- DYNAMIC INSTAGRAM REEL SHOWCASE (MANAGED VIA ADMIN PANEL) -->
+  <section class="classic-reel-section" id="classicReelSection" aria-label="Featured Reel Showcase" style="display: none;">
     <div class="container">
-      <div class="classic-video-container">
+      <div class="classic-reel-container">
         <div class="classic-video-header">
-          <span class="classic-video-badge">EXCLUSIVE SHOWCASE</span>
-          <h2 class="classic-video-title">CLASSIC COLLECTION</h2>
-          <p class="classic-video-subtitle">Watch our premium craftsmanship, suiting &amp; shirting heritage in action</p>
+          <span class="classic-video-badge">EXCLUSIVE REEL SHOWCASE</span>
+          <h2 class="classic-video-title" id="classicReelTitle">CLASSIC COLLECTION</h2>
         </div>
-        <div class="classic-video-wrapper">
-          <video id="classicMainVideo"
-                 class="classic-video-player"
-                 src="classic.mp4"
-                 playsinline
-                 webkit-playsinline
-                 loop
-                 preload="auto"
-                 muted
-                 controls>
-            Your browser does not support HTML5 video.
-          </video>
-          <button class="video-sound-pill" id="videoSoundBtn" onclick="toggleMainVideoSound()" aria-label="Unmute Sound">
-            <svg viewBox="0 0 24 24" id="soundIconSvg" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-            <span id="videoSoundLabel">SOUND OFF</span>
-          </button>
+        <div class="classic-reel-card">
+          <div class="classic-reel-frame">
+            <iframe
+              id="classicReelIframe"
+              class="classic-reel-iframe"
+              title="Classic Collection Instagram Reel"
+              loading="lazy"
+              allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+              allowfullscreen
+              scrolling="no"
+            ></iframe>
+          </div>
+          <div class="classic-reel-cta-wrap">
+            <a href="shop.html" id="classicReelBuyBtn" class="classic-reel-buy-btn btn-arrow-slide">
+              <span id="classicReelBuyLabel">BUY NOW</span>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </a>
+          </div>
         </div>
       </div>
     </div>
@@ -682,156 +683,119 @@
     loadHomeEventBanner();
   }
 
-  // FEATURED VIDEO: AUTOPLAY ONLY WHEN SCROLLED IN VIEW, PAUSE WHEN OFF-SCREEN, RESTART WHEN RETURNING
-  let isClassicVideoInView = false;
-
-  const SOUND_MUTED_SVG = `<svg viewBox="0 0 24 24" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
-  const SOUND_ON_SVG = `<svg viewBox="0 0 24 24" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path class="svg-wave-pulse" d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>`;
-
-  function updateVideoSoundUI(isMuted) {
-    const soundBtn = document.getElementById('videoSoundBtn');
-    if (!soundBtn) return;
-    if (isMuted) {
-      soundBtn.innerHTML = `${SOUND_MUTED_SVG}<span>SOUND OFF</span>`;
-      soundBtn.setAttribute('aria-label', 'Unmute Sound');
-    } else {
-      soundBtn.innerHTML = `${SOUND_ON_SVG}<span>SOUND ON</span>`;
-      soundBtn.setAttribute('aria-label', 'Mute Sound');
+  // DYNAMIC INSTAGRAM REEL SHOWCASE (MANAGED VIA ADMIN PANEL)
+  function normalizeReelEmbedUrl(embedUrl, instagramUrl) {
+    const candidate = (embedUrl || instagramUrl || '').trim();
+    if (!candidate) return null;
+    try {
+      const parsed = new URL(/^https?:\/\//i.test(candidate) ? candidate : 'https://' + candidate);
+      const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+      if (host !== 'instagram.com' && !host.endsWith('.instagram.com')) return null;
+      const match = parsed.pathname.match(/(?:^|\/)(reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i);
+      if (!match) return null;
+      const type = match[1].toLowerCase() === 'reels' ? 'reel' : match[1].toLowerCase();
+      return `https://www.instagram.com/${type}/${match[2]}/embed/`;
+    } catch (e) {
+      return null;
     }
   }
 
-  function initClassicVideo() {
-    const video = document.getElementById('classicMainVideo');
-    if (!video) return;
-
-    // Initial state: ensure paused, rewind to 0, start muted
-    video.pause();
-    video.currentTime = 0;
-    video.muted = true;
-    updateVideoSoundUI(true);
-
-    let gestureListenerAttached = false;
-    const attachGestureListener = () => {
-      if (gestureListenerAttached) return;
-      gestureListenerAttached = true;
-      const onUserGesture = () => {
-        if (isClassicVideoInView && video) {
-          video.muted = false;
-          video.volume = 1.0;
-          updateVideoSoundUI(false);
-        }
-        ['pointerdown', 'touchstart', 'scroll', 'click'].forEach(evt => {
-          window.removeEventListener(evt, onUserGesture, { capture: true });
-        });
-        gestureListenerAttached = false;
-      };
-      ['pointerdown', 'touchstart', 'scroll', 'click'].forEach(evt => {
-        window.addEventListener(evt, onUserGesture, { capture: true, once: true, passive: true });
-      });
+  function resolveReelCategoryUrl(cat, fallbackId) {
+    const slug = cat && cat.slug ? String(cat.slug).toLowerCase() : '';
+    const map = {
+      suiting: 'suiting.html',
+      shirting: 'shirting.html',
+      cotton: 'cotton.html',
+      linen: 'linen.html',
+      khadi: 'khadi.html',
+      silk: 'silk.html',
+      oversize: 'oversize.html',
+      oversized: 'oversize.html',
+      baggy: 'baggy.html',
+      hoodies: 'hoodies.html',
+      pants: 'pants.html',
+      'linen-pants': 'pants.html',
+      'plan-tshirt': 'plan-tshirt.html',
+      'plain-t-shirts': 'plan-tshirt.html',
+      'printing-tshirt': 'printing-tshirt.html',
+      'printed-t-shirts': 'printing-tshirt.html'
     };
-
-    const playVideoWithSound = async () => {
-      try {
-        video.muted = false;
-        video.volume = 1.0;
-        await video.play();
-        updateVideoSoundUI(false);
-      } catch (err) {
-        // Fallback if browser autoplay policy blocks unmuted audio before user interaction
-        video.muted = true;
-        updateVideoSoundUI(true);
-        try {
-          await video.play();
-          attachGestureListener();
-        } catch (e) {
-          console.warn('Autoplay error:', e);
-        }
-      }
-    };
-
-    if ('IntersectionObserver' in window) {
-      const observer = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-          // Play with sound automatically when >= 50% of the video is visible on screen
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.50) {
-            if (!isClassicVideoInView) {
-              isClassicVideoInView = true;
-              playVideoWithSound();
-            }
-          } else if (!entry.isIntersecting || entry.intersectionRatio < 0.50) {
-            // Mute and pause when user scrolls past / passes 50% of the video screen
-            if (isClassicVideoInView) {
-              isClassicVideoInView = false;
-              video.muted = true;
-              updateVideoSoundUI(true);
-              if (!video.paused) {
-                video.pause();
-              }
-            }
-          }
-        });
-      }, {
-        threshold: [0, 0.25, 0.50, 0.75, 1.0]
-      });
-
-      observer.observe(video);
-    } else {
-      // Fallback scroll listener for browsers without IntersectionObserver
-      const checkScroll = () => {
-        const rect = video.getBoundingClientRect();
-        const windowHeight = window.innerHeight || document.documentElement.clientHeight;
-        const visibleHeight = Math.max(0, Math.min(rect.bottom, windowHeight) - Math.max(rect.top, 0));
-        const visibleRatio = rect.height > 0 ? visibleHeight / rect.height : 0;
-
-        if (visibleRatio >= 0.50) {
-          if (!isClassicVideoInView) {
-            isClassicVideoInView = true;
-            playVideoWithSound();
-          }
-        } else if (visibleRatio < 0.50) {
-          if (isClassicVideoInView) {
-            isClassicVideoInView = false;
-            video.muted = true;
-            updateVideoSoundUI(true);
-            if (!video.paused) video.pause();
-          }
-        }
-      };
-      window.addEventListener('scroll', checkScroll, { passive: true });
-      window.addEventListener('resize', checkScroll, { passive: true });
-    }
-
-    // Pause when user switches browser tab, resume if still in view
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        if (!video.paused) video.pause();
-      } else if (isClassicVideoInView) {
-        video.play().catch(() => {});
-      }
-    });
+    if (slug && map[slug]) return map[slug];
+    const param = slug || fallbackId;
+    return param ? `shop.html?category=${encodeURIComponent(param)}` : 'shop.html';
   }
 
-  window.toggleMainVideoSound = function() {
-    const video = document.getElementById('classicMainVideo');
-    if (!video) return;
-    if (video.muted) {
-      video.muted = false;
-      video.volume = 1.0;
-      if (video.paused) video.play().catch(() => {});
-      updateVideoSoundUI(false);
-    } else {
-      video.muted = true;
-      updateVideoSoundUI(true);
+  let activeReelFetchInFlight = false;
+  async function loadActiveReelShowcase() {
+    const section = document.getElementById('classicReelSection');
+    const iframe = document.getElementById('classicReelIframe');
+    const titleEl = document.getElementById('classicReelTitle');
+    const buyBtn = document.getElementById('classicReelBuyBtn');
+    const buyLabel = document.getElementById('classicReelBuyLabel');
+    if (!section || !iframe || !buyBtn) return;
+
+    const client = window.urSupabase || (window.supabase && typeof window.supabase.createClient === 'function'
+      ? window.supabase.createClient(window.UR_CONFIG.SUPABASE_URL, window.UR_CONFIG.SUPABASE_ANON_KEY)
+      : null);
+    if (!client || activeReelFetchInFlight) return;
+
+    activeReelFetchInFlight = true;
+    try {
+      const { data: reel, error } = await client
+        .from('reel_videos')
+        .select('id, instagram_url, embed_url, shortcode, title, button_text, target_type, category_id, product_id, categories(id, slug, name), products(id, name)')
+        .eq('is_active', true)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (error || !reel) {
+        section.style.display = 'none';
+        return;
+      }
+
+      const safeEmbedUrl = normalizeReelEmbedUrl(reel.embed_url, reel.instagram_url);
+      if (!safeEmbedUrl) {
+        section.style.display = 'none';
+        return;
+      }
+
+      let targetHref = 'shop.html';
+      if (reel.target_type === 'category' && (reel.category_id || reel.categories)) {
+        targetHref = resolveReelCategoryUrl(reel.categories, reel.category_id);
+      } else if (reel.product_id) {
+        targetHref = `product.html?id=${encodeURIComponent(reel.product_id)}`;
+      }
+
+      if (titleEl) {
+        titleEl.textContent = (reel.title || 'CLASSIC COLLECTION').trim() || 'CLASSIC COLLECTION';
+      }
+      if (buyLabel) {
+        buyLabel.textContent = ((reel.button_text || 'BUY NOW').trim() || 'BUY NOW').toUpperCase();
+      }
+      buyBtn.setAttribute('href', targetHref);
+
+      if (iframe.getAttribute('src') !== safeEmbedUrl) {
+        iframe.setAttribute('src', safeEmbedUrl);
+      }
+
+      section.style.display = 'block';
+    } catch (err) {
+      console.error('loadActiveReelShowcase error:', err);
+      section.style.display = 'none';
+    } finally {
+      activeReelFetchInFlight = false;
     }
-  };
+  }
 
   document.addEventListener('DOMContentLoaded', function() {
     startHeroSlider();
     loadHomePageData();
+    loadActiveReelShowcase();
     loadHomeEventBanner();
-    initClassicVideo();
     document.addEventListener('urSupabaseReady', function() {
       loadHomePageData();
+      loadActiveReelShowcase();
       loadHomeEventBanner();
     });
   });

@@ -1,5 +1,5 @@
-// CLASSIC STOREFRONT SERVICE WORKER (V13 - COLOR VARIANTS & SINGLE-SIZE PRICING)
-const STATIC_CACHE_NAME = 'classic-storefront-v13';
+// CLASSIC STOREFRONT SERVICE WORKER (V14 - INSTAGRAM REEL SHOWCASE)
+const STATIC_CACHE_NAME = 'classic-storefront-v14';
 const MEDIA_CACHE_NAME = 'classic-media-v4';
 
 const STATIC_ASSETS = [
@@ -10,8 +10,7 @@ const STATIC_ASSETS = [
   'main.js',
   'config.js',
   'manifest.json',
-  'images/logo.png',
-  'classic.mp4'
+  'images/logo.png'
 ];
 
 self.addEventListener('install', (event) => {
