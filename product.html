@@ -55,6 +55,7 @@
       position: relative;
       width: 100%;
       aspect-ratio: 4 / 5;
+      max-height: 62vh;
       background: var(--bg-secondary);
       border-radius: 4px;
       overflow: hidden;
@@ -227,6 +228,62 @@
     }
     .pdp-thumb-item:hover {
       opacity: 0.95;
+    }
+
+    /* Multi-Color Photo Dots below Main Stage */
+    .pdp-color-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-top: 2px;
+    }
+    .pdp-color-bar-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+    .pdp-color-dots {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pdp-color-dot {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 50%;
+      border: 2px solid rgba(32, 17, 10, 0.2);
+      background: var(--bg-secondary);
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .pdp-color-dot img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 50%;
+      display: block;
+      pointer-events: none;
+    }
+    .pdp-color-dot:hover {
+      transform: scale(1.1);
+      border-color: var(--black);
+    }
+    .pdp-color-dot.active {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2.5px var(--black), 0 3px 10px rgba(0, 0, 0, 0.22);
+      transform: scale(1.06);
+    }
+    .pdp-color-dot.out-of-stock {
+      opacity: 0.55;
     }
 
     /* Size Buttons */
@@ -408,15 +465,114 @@
 <script>
   let currentProduct = null;
   let galleryImages = [];
+  let allExtraImages = [];
+  let productColors = [];
+  let selectedColor = null;
   let currentImageIndex = 0;
   let selectedSize = 'M';
   let qty = 1;
   let isProductLoading = false;
 
+  function buildGalleryForColor(colorObj) {
+    const imgs = [];
+    const pushUnique = (url) => {
+      if (url && !imgs.includes(url)) imgs.push(url);
+    };
+
+    if (colorObj && colorObj.image_url) {
+      pushUnique(colorObj.image_url);
+      allExtraImages.forEach(img => {
+        if (img.color_id && img.color_id === colorObj.id) {
+          pushUnique(img.image_url);
+        }
+      });
+    } else if (currentProduct && currentProduct.main_image) {
+      pushUnique(currentProduct.main_image);
+    }
+
+    // Add shared/general gallery images (or fallback if no color was selected)
+    allExtraImages.forEach(img => {
+      if (!img.color_id) pushUnique(img.image_url);
+    });
+
+    if (currentProduct && currentProduct.main_image && !colorObj) {
+      pushUnique(currentProduct.main_image);
+    }
+    if (imgs.length === 0) {
+      imgs.push('images/logo.jpg');
+    }
+    return imgs;
+  }
+
+  function renderPdpGalleryStage() {
+    const stage = document.getElementById('mainStage');
+    const strip = document.getElementById('thumbsStrip');
+    if (stage) {
+      stage.innerHTML = `
+        <img src="${galleryImages[0]}" id="mainPdpImage" class="pdp-main-img" alt="${currentProduct ? currentProduct.name : 'Product'}" fetchpriority="high" decoding="async">
+        ${galleryImages.length > 1 ? `
+          <button class="gallery-nav-arrow gallery-nav-prev" onclick="prevPdpImage(event)">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button class="gallery-nav-arrow gallery-nav-next" onclick="nextPdpImage(event)">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+          <div class="gallery-counter-badge" id="galleryCounter">1 / ${galleryImages.length}</div>
+        ` : ''}
+      `;
+    }
+    if (strip) {
+      if (galleryImages.length > 1) {
+        strip.style.display = 'flex';
+        strip.innerHTML = galleryImages.map((imgUrl, idx) => `
+          <div class="pdp-thumb-item ${idx === 0 ? 'active' : ''}" onclick="selectPdpImage(${idx})">
+            <img src="${imgUrl}" alt="Thumbnail ${idx + 1}" loading="lazy" decoding="async">
+          </div>
+        `).join('');
+      } else {
+        strip.style.display = 'none';
+        strip.innerHTML = '';
+      }
+    }
+  }
+
+  function selectProductColor(colorIdx) {
+    if (!productColors || colorIdx < 0 || colorIdx >= productColors.length) return;
+    selectedColor = productColors[colorIdx];
+    currentImageIndex = 0;
+    galleryImages = buildGalleryForColor(selectedColor);
+
+    document.querySelectorAll('.pdp-color-dot').forEach((dot, idx) => {
+      dot.classList.toggle('active', idx === colorIdx);
+    });
+
+    const colorDisplayText = selectedColor.isCover
+      ? 'Default (Cover)'
+      : selectedColor.color_name + (selectedColor.is_in_stock === false ? ' (Out of Stock)' : '');
+    const stageLbl = document.getElementById('pdpStageColorName');
+    if (stageLbl) stageLbl.textContent = colorDisplayText;
+    const detailLbl = document.getElementById('pdpDetailColorName');
+    if (detailLbl) detailLbl.textContent = colorDisplayText;
+
+    renderPdpGalleryStage();
+    setupTouchSwipe();
+
+    try {
+      const nextUrl = new URL(window.location.href);
+      if (selectedColor.isCover) {
+        nextUrl.searchParams.delete('color');
+      } else {
+        nextUrl.searchParams.set('color', selectedColor.color_name);
+      }
+      window.history.replaceState({}, '', nextUrl.toString());
+    } catch (e) {}
+  }
+
   async function loadProductDetails() {
     if (isProductLoading && currentProduct) return;
     const urlParams = new URLSearchParams(window.location.search);
     const productId = urlParams.get('id') || 'a1000000-0000-0000-0000-000000000001';
+    const requestedColor = (urlParams.get('color') || '').trim().toLowerCase();
     const container = document.getElementById('pdpMain');
 
     const client = window.urSupabase || (window.supabase && typeof window.supabase.createClient === 'function' ? window.supabase.createClient(window.UR_CONFIG.SUPABASE_URL, window.UR_CONFIG.SUPABASE_ANON_KEY) : null);
@@ -439,27 +595,46 @@
       currentProduct = product;
       document.title = `${product.name} — Classic Collection Solapur`;
 
-      // 2. Fetch Multi-Image Gallery from product_images table
-      const { data: extraImages } = await client
+      // 2. Fetch Color Variants from product_colors table (include distinct main cover if not in product_colors)
+      const rawColors = window.UR_PRODUCT_CARD
+        ? await window.UR_PRODUCT_CARD.fetchProductColors(client, productId)
+        : [];
+      productColors = (window.UR_PRODUCT_CARD && typeof window.UR_PRODUCT_CARD.normalizeColors === 'function')
+        ? window.UR_PRODUCT_CARD.normalizeColors(product, rawColors)
+        : rawColors;
+      selectedColor = null;
+      if (productColors.length > 0) {
+        if (requestedColor) {
+          selectedColor = productColors.find(
+            c => (c.color_name || '').toLowerCase() === requestedColor || String(c.id).toLowerCase() === requestedColor
+          ) || null;
+        }
+        if (!selectedColor) {
+          selectedColor = productColors.find(c => c.is_default) || productColors[0];
+        }
+      }
+
+      // 3. Fetch Multi-Image Gallery from product_images table
+      let extraImages = null;
+      const imgRes = await client
         .from('product_images')
-        .select('image_url, display_order')
+        .select('image_url, display_order, color_id')
         .eq('product_id', productId)
         .order('display_order', { ascending: true });
+      if (imgRes.error) {
+        const fallbackImgRes = await client
+          .from('product_images')
+          .select('image_url, display_order')
+          .eq('product_id', productId)
+          .order('display_order', { ascending: true });
+        extraImages = fallbackImgRes.data;
+      } else {
+        extraImages = imgRes.data;
+      }
+      allExtraImages = Array.isArray(extraImages) ? extraImages : [];
 
-      galleryImages = [];
-      if (product.main_image) {
-        galleryImages.push(product.main_image);
-      }
-      if (extraImages && extraImages.length > 0) {
-        extraImages.forEach(img => {
-          if (img.image_url && !galleryImages.includes(img.image_url)) {
-            galleryImages.push(img.image_url);
-          }
-        });
-      }
-      if (galleryImages.length === 0) {
-        galleryImages.push('images/logo.jpg');
-      }
+      currentImageIndex = 0;
+      galleryImages = buildGalleryForColor(selectedColor);
 
       // 3. Fetch Product Variants / Sizes
       const { data: variants } = await client
@@ -493,36 +668,65 @@
         ];
       }
 
-      selectedSize = null;
+      let isSingleSizeOnly = variantList.length === 1;
+      window.isSingleSizeOnlyProduct = isSingleSizeOnly;
+      window.singleSizeVariant = isSingleSizeOnly ? variantList[0] : null;
 
-      // 4. Render Rich PDP Layout with Slider & Thumbnails
+      if (isSingleSizeOnly && variantList[0].isInStock) {
+        selectedSize = variantList[0].size;
+      } else {
+        selectedSize = null;
+      }
+
+      const initialDisplayPrice = (selectedSize || isSingleSizeOnly)
+        ? (() => {
+            const targetSize = selectedSize || variantList[0].size;
+            if (window.variantPriceMap[targetSize] !== undefined) return window.variantPriceMap[targetSize];
+            const m = String(targetSize).match(/(\d+(?:\.\d+)?)/);
+            const meters = m ? parseFloat(m[1]) : null;
+            return (meters && meters > 0) ? Math.round(product.price * meters * 100) / 100 : product.price;
+          })()
+        : product.price;
+      const showInitialDiscount = product.mrp && parseFloat(product.mrp) > parseFloat(initialDisplayPrice);
+
+      // 4. Render Rich PDP Layout with Slider, Color Photo Dots & Thumbnails
+      const initialColorDisplayText = selectedColor
+        ? (selectedColor.isCover ? 'Default (Cover)' : selectedColor.color_name + (selectedColor.is_in_stock === false ? ' (Out of Stock)' : ''))
+        : '';
+      const colorDotsHtml = productColors.length > 0 ? `
+        <div class="pdp-color-bar">
+          <div class="pdp-color-bar-head">
+            <span>Available Colors (${productColors.length})</span>
+            <strong id="pdpStageColorName" style="color:var(--black);">${initialColorDisplayText}</strong>
+          </div>
+          <div class="pdp-color-dots" role="group" aria-label="Select product color">
+            ${productColors.map((c, idx) => {
+              const isActive = selectedColor ? (c.id ? c.id === selectedColor.id : idx === 0) : idx === 0;
+              const titleText = c.isCover ? 'Default (Cover)' : `${c.color_name}${c.is_in_stock === false ? ' (Out of Stock)' : ''}`;
+              return `
+                <button
+                  type="button"
+                  class="pdp-color-dot ${isActive ? 'active' : ''} ${c.is_in_stock === false ? 'out-of-stock' : ''}"
+                  onclick="selectProductColor(${idx})"
+                  style="background-color:${c.color_hex || '#f4efe6'};"
+                  title="${titleText}"
+                  aria-label="Select ${titleText}"
+                >
+                  <img src="${c.image_url}" alt="${titleText}">
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : '';
+
       container.innerHTML = `
         <div class="pdp-layout">
           <!-- LEFT: GALLERY / SLIDER -->
           <div class="pdp-gallery-wrap">
-            <div class="pdp-main-stage" id="mainStage">
-              <img src="${galleryImages[0]}" id="mainPdpImage" class="pdp-main-img" alt="${product.name}" fetchpriority="high" decoding="async">
-              
-              ${galleryImages.length > 1 ? `
-                <button class="gallery-nav-arrow gallery-nav-prev" onclick="prevPdpImage(event)">
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
-                </button>
-                <button class="gallery-nav-arrow gallery-nav-next" onclick="nextPdpImage(event)">
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-                </button>
-                <div class="gallery-counter-badge" id="galleryCounter">1 / ${galleryImages.length}</div>
-              ` : ''}
-            </div>
-
-            ${galleryImages.length > 1 ? `
-              <div class="pdp-thumbs-strip" id="thumbsStrip">
-                ${galleryImages.map((imgUrl, idx) => `
-                  <div class="pdp-thumb-item ${idx === 0 ? 'active' : ''}" onclick="selectPdpImage(${idx})">
-                    <img src="${imgUrl}" alt="Thumbnail ${idx + 1}" loading="lazy" decoding="async">
-                  </div>
-                `).join('')}
-              </div>
-            ` : ''}
+            <div class="pdp-main-stage" id="mainStage"></div>
+            ${colorDotsHtml}
+            <div class="pdp-thumbs-strip" id="thumbsStrip" style="${galleryImages.length > 1 ? '' : 'display:none;'}"></div>
           </div>
 
           <!-- RIGHT: DETAILS & ACTIONS -->
@@ -530,13 +734,19 @@
             <span style="font-size:11px;font-weight:700;color:var(--sale-red);letter-spacing:1px;text-transform:uppercase;">PREMIUM CLOTH MATERIAL</span>
             <h1 style="font-family:var(--font-heading);font-size:2rem;font-weight:700;line-height:1.2;">${product.name}</h1>
             <div style="display:flex;align-items:baseline;gap:12px;">
-              <span style="font-size:1.6rem;font-weight:700;" id="pdpPriceVal">₹${product.price} <span style="font-size:0.9rem;font-weight:500;color:var(--text-muted);">/ meter</span></span>
-              ${product.mrp ? `<span style="text-decoration:line-through;color:var(--text-muted);font-size:1rem;">₹${product.mrp}</span>` : ''}
-              ${product.mrp ? `<span style="color:var(--sale-red);font-weight:700;font-size:0.9rem;">${Math.round(((product.mrp - product.price)/product.mrp)*100)}% OFF</span>` : ''}
+              <span style="font-size:1.6rem;font-weight:700;" id="pdpPriceVal">₹${initialDisplayPrice}${!isSingleSizeOnly && !selectedSize ? ' <span style="font-size:0.9rem;font-weight:500;color:var(--text-muted);">/ meter</span>' : ''}</span>
+              <span id="pdpMrpVal" style="text-decoration:line-through;color:var(--text-muted);font-size:1rem;${showInitialDiscount ? '' : 'display:none;'}">₹${product.mrp || 0}</span>
+              <span id="pdpOffVal" style="color:var(--sale-red);font-weight:700;font-size:0.9rem;${showInitialDiscount ? '' : 'display:none;'}">${showInitialDiscount ? Math.round(((product.mrp - initialDisplayPrice)/product.mrp)*100) + '% OFF' : ''}</span>
             </div>
 
             <!-- DYNAMIC PROMOTIONAL / EVENT COUPON BANNER -->
             <div id="pdpCouponBannerContainer"></div>
+
+            ${selectedColor ? `
+              <div style="font-size:12.5px; font-weight:700; color:var(--text-secondary);">
+                Selected Color: <strong id="pdpDetailColorName" style="color:var(--black);">${initialColorDisplayText}</strong>
+              </div>
+            ` : ''}
 
             <div>
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
@@ -583,6 +793,9 @@
           </div>
         </div>
       `;
+
+      // Render Main Gallery Stage & Thumbnails
+      renderPdpGalleryStage();
 
       // Render Dynamic Coupon Banner if enabled in Admin
       renderPDPCoupon();
@@ -663,11 +876,12 @@
 
   function getActiveSizePrice() {
     if (!currentProduct) return 0;
-    if (selectedSize && window.variantPriceMap && window.variantPriceMap[selectedSize] !== undefined) {
-      return window.variantPriceMap[selectedSize];
+    const targetSize = selectedSize || (window.isSingleSizeOnlyProduct && window.singleSizeVariant ? window.singleSizeVariant.size : null);
+    if (targetSize && window.variantPriceMap && window.variantPriceMap[targetSize] !== undefined) {
+      return window.variantPriceMap[targetSize];
     }
-    if (selectedSize) {
-      const m = String(selectedSize).match(/(\d+(?:\.\d+)?)/);
+    if (targetSize) {
+      const m = String(targetSize).match(/(\d+(?:\.\d+)?)/);
       const meters = m ? parseFloat(m[1]) : null;
       if (meters && meters > 0) {
         return Math.round(currentProduct.price * meters * 100) / 100;
@@ -694,10 +908,7 @@
     const label = document.getElementById('selectedSizeLabel');
     if (label) label.innerHTML = `Size: <strong>${size}</strong>`;
 
-    const priceVal = document.getElementById('pdpPriceVal');
-    if (priceVal) {
-      priceVal.textContent = `₹${getActiveSizePrice()}`;
-    }
+    updatePDPPriceDisplay();
   }
 
   function changeQty(delta) {
@@ -707,6 +918,14 @@
 
   function addToCartTrigger(redirectToCart = true) {
     if (!currentProduct) return;
+    if (selectedColor && selectedColor.is_in_stock === false) {
+      if (typeof window.showToast === 'function') {
+        window.showToast(`Color "${selectedColor.color_name}" is currently out of stock. Please choose another color.`);
+      } else {
+        alert(`Color "${selectedColor.color_name}" is currently out of stock.`);
+      }
+      return;
+    }
     if (!selectedSize) {
       if (typeof window.showToast === 'function') {
         window.showToast('Please select an available size first.');
@@ -719,8 +938,10 @@
       id: currentProduct.id,
       name: currentProduct.name,
       price: getActiveSizePrice(),
-      image: currentProduct.main_image,
+      image: (selectedColor && selectedColor.image_url) ? selectedColor.image_url : currentProduct.main_image,
       size: selectedSize,
+      color: (selectedColor && !selectedColor.isCover) ? selectedColor.color_name : '',
+      colorHex: (selectedColor && !selectedColor.isCover) ? selectedColor.color_hex : '',
       quantity: qty
     });
     if (redirectToCart) {
@@ -730,6 +951,14 @@
 
   function buyNowTrigger() {
     if (!currentProduct) return;
+    if (selectedColor && selectedColor.is_in_stock === false) {
+      if (typeof window.showToast === 'function') {
+        window.showToast(`Color "${selectedColor.color_name}" is currently out of stock. Please choose another color.`);
+      } else {
+        alert(`Color "${selectedColor.color_name}" is currently out of stock.`);
+      }
+      return;
+    }
     if (!selectedSize) {
       if (typeof window.showToast === 'function') {
         window.showToast('Please select an available size first.');
@@ -804,18 +1033,39 @@
     const priceVal = document.getElementById('pdpPriceVal');
     if (!currentProduct || !priceVal) return;
 
+    const hasResolvedSize = !!(selectedSize || window.isSingleSizeOnlyProduct);
+    const activeBase = hasResolvedSize ? getActiveSizePrice() : currentProduct.price;
+    let displayFinalPrice = activeBase;
+
     if (activePDPCoupon && window.UR_COUPON && window.UR_COUPON.isApplied(activePDPCoupon.code)) {
       const isPct = (activePDPCoupon.discount_type === 'PERCENTAGE');
-      let discounted = currentProduct.price;
+      let discounted = activeBase;
       if (isPct) {
-        discounted = Math.max(0, currentProduct.price * (1 - (activePDPCoupon.discount_value / 100)));
+        discounted = Math.max(0, activeBase * (1 - (activePDPCoupon.discount_value / 100)));
       } else {
-        discounted = Math.max(0, currentProduct.price - activePDPCoupon.discount_value);
+        discounted = Math.max(0, activeBase - activePDPCoupon.discount_value);
       }
+      displayFinalPrice = discounted;
       const tag = isPct ? `${activePDPCoupon.discount_value}% OFF` : `₹${activePDPCoupon.discount_value} OFF`;
       priceVal.innerHTML = `₹${discounted.toFixed(0)} <span style="font-size:0.9rem; color:#10b981; font-weight:700;">(${tag} with ${activePDPCoupon.code})</span>`;
+    } else if (hasResolvedSize) {
+      priceVal.textContent = `₹${activeBase}`;
     } else {
-      priceVal.textContent = `₹${currentProduct.price}`;
+      priceVal.innerHTML = `₹${currentProduct.price} <span style="font-size:0.9rem;font-weight:500;color:var(--text-muted);">/ meter</span>`;
+    }
+
+    const mrpEl = document.getElementById('pdpMrpVal');
+    const offEl = document.getElementById('pdpOffVal');
+    const mrpNum = currentProduct.mrp ? parseFloat(currentProduct.mrp) : 0;
+    const baseNum = parseFloat(displayFinalPrice) || 0;
+    const hasDisc = mrpNum > baseNum && mrpNum > 0;
+    if (mrpEl) {
+      mrpEl.style.display = hasDisc ? 'inline' : 'none';
+      if (hasDisc) mrpEl.textContent = `₹${currentProduct.mrp}`;
+    }
+    if (offEl) {
+      offEl.style.display = hasDisc ? 'inline' : 'none';
+      if (hasDisc) offEl.textContent = `${Math.round(((mrpNum - baseNum) / mrpNum) * 100)}% OFF`;
     }
   }
 </script>

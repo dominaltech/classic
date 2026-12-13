@@ -178,7 +178,7 @@
 
     list.innerHTML = cart.map(item => `
       <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px;">
-        <span>${item.name} (Cut: ${item.size}) x${item.quantity}</span>
+        <span>${item.name} (Cut: ${item.size}${item.color ? `, Color: ${item.color}` : ''}) x${item.quantity}</span>
         <span style="font-weight:700;">₹${(item.price * item.quantity).toFixed(2)}</span>
       </div>
     `).join('') + discountRowHtml + `
@@ -353,13 +353,20 @@
               order_id: insertedOrder.id,
               product_name: item.name,
               variant_size: item.size || 'Standard Cut',
+              variant_color: item.color || null,
               unit_price: parseFloat(item.price || 0),
               quantity: parseInt(item.quantity || 1),
               total_price: parseFloat(item.price || 0) * parseInt(item.quantity || 1),
               image_url: item.image || ''
             }));
             const { error: itemsErr } = await client.from('order_items').insert(itemsToInsert);
-            if (itemsErr) console.error('Order items insert error:', itemsErr);
+            if (itemsErr) {
+              console.error('Order items insert error:', itemsErr);
+              if ((itemsErr.message || '').includes('variant_color')) {
+                const fallbackItems = itemsToInsert.map(({ variant_color, ...rest }) => rest);
+                await client.from('order_items').insert(fallbackItems);
+              }
+            }
           }
         } catch(err) {
           console.error('Order creation exception:', err);

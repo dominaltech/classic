@@ -67,19 +67,18 @@
     return null;
   }
 
-  // Synchronous attempt
-  createSupabaseClient();
-
-  // Retry loop for mobile browsers with slower CDN script evaluation
-  let retryCount = 0;
-  const initInterval = setInterval(function() {
-    if (createSupabaseClient() || retryCount > 20) {
-      clearInterval(initInterval);
-      fetchStoreSettings();
-      document.dispatchEvent(new CustomEvent('urSupabaseReady'));
-    }
-    retryCount++;
-  }, 100);
+  // Synchronous attempt; only run async retry loop if CDN script has not evaluated yet
+  if (!createSupabaseClient()) {
+    let retryCount = 0;
+    const initInterval = setInterval(function() {
+      if (createSupabaseClient() || retryCount > 20) {
+        clearInterval(initInterval);
+        fetchStoreSettings();
+        document.dispatchEvent(new CustomEvent('urSupabaseReady'));
+      }
+      retryCount++;
+    }, 100);
+  }
 
   // 2. GLOBAL DRAWER CONTROLS FOR MOBILE MENU & TASKBAR (Parse-time global attachment)
   window.openCatDrawer = function() {
@@ -156,10 +155,15 @@
     },
     add: function(item) {
       let cart = this.get();
-      let existingIndex = cart.findIndex(i => i.id === item.id && i.size === item.size);
+      const itemColor = item.color || '';
+      let existingIndex = cart.findIndex(
+        i => i.id === item.id && i.size === item.size && (i.color || '') === itemColor
+      );
       if (existingIndex > -1) {
         cart[existingIndex].quantity += (item.quantity || 1);
         cart[existingIndex].price = parseFloat(item.price);
+        if (item.image) cart[existingIndex].image = item.image;
+        if (item.colorHex) cart[existingIndex].colorHex = item.colorHex;
       } else {
         cart.push({
           id: item.id,
@@ -167,23 +171,27 @@
           price: parseFloat(item.price),
           image: item.image,
           size: item.size || 'Standard Cut',
+          color: itemColor,
+          colorHex: item.colorHex || '',
           quantity: item.quantity || 1
         });
       }
       this.set(cart);
       window.UR_TOAST('Added to cart!');
     },
-    remove: function(id, size) {
-      let cart = this.get().filter(i => !(i.id === id && i.size === size));
+    remove: function(id, size, color = '') {
+      const targetColor = color || '';
+      let cart = this.get().filter(i => !(i.id === id && i.size === size && (i.color || '') === targetColor));
       this.set(cart);
     },
-    updateQty: function(id, size, delta) {
+    updateQty: function(id, size, delta, color = '') {
+      const targetColor = color || '';
       let cart = this.get();
-      let item = cart.find(i => i.id === id && i.size === size);
+      let item = cart.find(i => i.id === id && i.size === size && (i.color || '') === targetColor);
       if (item) {
         item.quantity += delta;
         if (item.quantity <= 0) {
-          cart = cart.filter(i => !(i.id === id && i.size === size));
+          cart = cart.filter(i => !(i.id === id && i.size === size && (i.color || '') === targetColor));
         }
       }
       this.set(cart);
@@ -619,6 +627,216 @@
         hamSublinks.innerHTML = subHtml;
       }
     }
+
+    // 8. SHARED PRODUCT CARD RENDERER & COLOR-DOT PHOTO SWITCHER
+    function escHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function normalizeColors(product, rawColorsOverride) {
+      const src = Array.isArray(rawColorsOverride)
+        ? rawColorsOverride
+        : (product && Array.isArray(product.product_colors) ? product.product_colors : []);
+      const valid = [...src]
+        .filter(c => c && c.image_url)
+        .sort((a, b) => (a.display_order || 0) - (b.display_order || 0));
+
+      const mainImg = product && product.main_image ? String(product.main_image).trim() : '';
+      const isRealCover = mainImg && !/images\/logo\.(png|jpg|jpeg)$/i.test(mainImg);
+      if (valid.length > 0 && isRealCover) {
+        const alreadyInColors = valid.some(c => String(c.image_url).trim() === mainImg);
+        if (!alreadyInColors) {
+          return [
+            {
+              id: '__cover__',
+              color_name: 'Default',
+              color_hex: '#20110A',
+              image_url: mainImg,
+              is_default: true,
+              is_in_stock: true,
+              isCover: true
+            },
+            ...valid.map(c => ({ ...c, is_default: false }))
+          ];
+        }
+      }
+      return valid;
+    }
+
+    function resolveSingleVariantPrice(product) {
+      const variants = Array.isArray(product && product.product_variants) ? product.product_variants : [];
+      if (variants.length !== 1) {
+        return { displayPrice: product ? product.price : 0, singleSizeLabel: null };
+      }
+      const v = variants[0];
+      let resolved = (v.price_override !== null && v.price_override !== undefined && v.price_override !== '')
+        ? parseFloat(v.price_override)
+        : NaN;
+      if (isNaN(resolved)) {
+        const m = String(v.size || '').match(/(\d+(?:\.\d+)?)/);
+        const meters = m ? parseFloat(m[1]) : null;
+        if (meters && meters > 0 && product && product.price) {
+          resolved = Math.round(parseFloat(product.price) * meters * 100) / 100;
+        } else {
+          resolved = product ? parseFloat(product.price) : 0;
+        }
+      }
+      return { displayPrice: resolved, singleSizeLabel: v.size || null };
+    }
+
+    window.UR_PRODUCT_CARD = {
+      normalizeColors,
+      resolveSingleVariantPrice,
+      render: function(p, options = {}) {
+        const colors = normalizeColors(p);
+        const defaultColor = colors.find(c => c.is_default) || colors[0] || null;
+        const initialImg = (defaultColor && defaultColor.image_url) || p.main_image || 'images/logo.png';
+        const initialColorParam = (defaultColor && !defaultColor.isCover && defaultColor.color_name)
+          ? `&color=${encodeURIComponent(defaultColor.color_name)}`
+          : '';
+        const productHref = `product.html?id=${encodeURIComponent(p.id)}${initialColorParam}`;
+        const categoryLabel = options.categoryLabel
+          || (p.categories && p.categories.name ? p.categories.name : 'CLASSIC COLLECTION SOLAPUR');
+        const { displayPrice } = resolveSingleVariantPrice(p);
+        const mrpNum = p.mrp ? parseFloat(p.mrp) : 0;
+        const priceNum = parseFloat(displayPrice) || 0;
+        const hasDiscount = mrpNum > priceNum && mrpNum > 0;
+
+        const dotsHtml = colors.length > 0 ? `
+          <div class="prod-color-dots" role="group" aria-label="Available colors for ${escHtml(p.name)}">
+            ${colors.map((c, idx) => {
+              const isActive = defaultColor ? (c.id ? c.id === defaultColor.id : idx === 0) : idx === 0;
+              const stockNote = c.is_in_stock === false ? ' (Out of stock)' : '';
+              return `
+                <button
+                  type="button"
+                  class="prod-color-dot${isActive ? ' active' : ''}${c.is_in_stock === false ? ' out-of-stock' : ''}"
+                  data-product-id="${escHtml(p.id)}"
+                  data-image-url="${escHtml(c.image_url)}"
+                  data-color-name="${escHtml(c.color_name)}"
+                  data-color-hex="${escHtml(c.color_hex || '#111111')}"
+                  data-is-cover="${c.isCover ? '1' : '0'}"
+                  style="background-color:${escHtml(c.color_hex || '#f4efe6')};"
+                  title="${escHtml(c.isCover ? 'Cover / Default' : c.color_name)}${stockNote}"
+                  aria-label="Show ${escHtml(c.isCover ? 'cover photo' : c.color_name + ' photo')}"
+                >
+                  <img src="${escHtml(c.image_url)}" alt="${escHtml(c.color_name)}" loading="lazy" decoding="async">
+                </button>
+              `;
+            }).join('')}
+            <span class="prod-active-color-label">${escHtml(defaultColor ? (defaultColor.isCover ? 'Cover' : defaultColor.color_name) : '')}</span>
+          </div>
+        ` : '';
+
+        return `
+          <div class="product-card" data-product-id="${escHtml(p.id)}">
+            <div class="prod-image-wrap">
+              ${p.is_new_arrival ? '<span class="prod-tag">NEW</span>' : ''}
+              <a href="${productHref}" class="js-product-link">
+                <img src="${escHtml(initialImg)}" class="prod-main-img" alt="${escHtml(p.name)}" loading="lazy" decoding="async">
+              </a>
+            </div>
+            ${dotsHtml}
+            <div class="prod-info">
+              <div class="product-category" style="font-size:11px;color:var(--text-muted);font-weight:700;">${escHtml(categoryLabel)}</div>
+              <a href="${productHref}" class="prod-name js-product-link" style="font-weight:700;font-size:14px;margin:4px 0;">${escHtml(p.name)}</a>
+              <div class="prod-price-row">
+                <span class="prod-price">₹${displayPrice}</span>
+                ${hasDiscount ? `<span class="prod-mrp">₹${p.mrp}</span>` : ''}
+                ${hasDiscount ? `<span class="prod-off">${Math.round(((mrpNum - priceNum) / mrpNum) * 100)}% OFF</span>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      },
+
+      fetchPublishedProducts: async function(client, opts = {}) {
+        if (!client) return { data: [], error: null };
+        const baseFields = opts.includeCategories
+          ? 'id, name, price, mrp, main_image, is_new_arrival, category_id, updated_at, categories(id, slug, name)'
+          : 'id, name, price, mrp, main_image, is_new_arrival, category_id, updated_at';
+        const colorSelect = 'product_colors(id, color_name, color_hex, image_url, is_default, is_in_stock, display_order)';
+        const variantSelect = 'product_variants(size, price_override, is_in_stock, stock_quantity)';
+
+        const runQuery = async (fields) => {
+          let q = client.from('products').select(fields).eq('status', 'published');
+          if (opts.categoryId) q = q.eq('category_id', opts.categoryId);
+          if (opts.orderByCreated !== false) q = q.order('created_at', { ascending: false });
+          if (opts.limit) q = q.limit(opts.limit);
+          return await q;
+        };
+
+        const fieldCandidates = [
+          `${baseFields}, ${colorSelect}, ${variantSelect}`,
+          `${baseFields}, ${variantSelect}`,
+          `${baseFields}, ${colorSelect}`,
+          baseFields
+        ];
+
+        let res = { data: [], error: null };
+        for (let i = 0; i < fieldCandidates.length; i++) {
+          res = await runQuery(fieldCandidates[i]);
+          if (!res.error) break;
+        }
+        return { data: res.data || [], error: res.error };
+      },
+
+      fetchProductColors: async function(client, productId) {
+        if (!client || !productId) return [];
+        try {
+          const { data, error } = await client
+            .from('product_colors')
+            .select('id, color_name, color_hex, image_url, is_default, is_in_stock, display_order')
+            .eq('product_id', productId)
+            .order('display_order', { ascending: true });
+          if (error || !Array.isArray(data)) return [];
+          return data;
+        } catch (e) {
+          return [];
+        }
+      }
+    };
+
+    // Global delegated handler for clicking color dots below product photos
+    document.addEventListener('click', function(e) {
+      const dot = e.target && e.target.closest ? e.target.closest('.prod-color-dot') : null;
+      if (!dot) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      const card = dot.closest('.product-card');
+      if (!card) return;
+
+      const newImgUrl = dot.getAttribute('data-image-url');
+      const colorName = dot.getAttribute('data-color-name') || '';
+      const isCover = dot.getAttribute('data-is-cover') === '1';
+      const productId = dot.getAttribute('data-product-id') || card.getAttribute('data-product-id') || '';
+
+      card.querySelectorAll('.prod-color-dot').forEach(btn => btn.classList.remove('active'));
+      dot.classList.add('active');
+
+      const labelEl = card.querySelector('.prod-active-color-label');
+      if (labelEl) labelEl.textContent = isCover ? 'Cover' : colorName;
+
+      const mainImg = card.querySelector('.prod-main-img') || card.querySelector('.prod-image-wrap img');
+      if (mainImg && newImgUrl && mainImg.getAttribute('src') !== newImgUrl) {
+        mainImg.classList.add('is-switching');
+        mainImg.src = newImgUrl;
+        setTimeout(() => mainImg.classList.remove('is-switching'), 160);
+      }
+
+      if (productId) {
+        const nextHref = `product.html?id=${encodeURIComponent(productId)}${(!isCover && colorName) ? `&color=${encodeURIComponent(colorName)}` : ''}`;
+        card.querySelectorAll('a.js-product-link').forEach(link => {
+          link.setAttribute('href', nextHref);
+        });
+      }
+    });
 
     // DOM INITIALIZATION
     document.addEventListener('DOMContentLoaded', function() {
