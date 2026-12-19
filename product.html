@@ -195,13 +195,110 @@
       letter-spacing: 0.5px;
     }
 
-    /* Thumbnail Strip */
+    /* Row 1: Angle Thumbnail Strip (directly below main image) */
     .pdp-thumbs-strip {
       display: flex;
-      gap: 12px;
+      gap: 10px;
       overflow-x: auto;
-      padding-bottom: 6px;
+      margin-top: 10px;
+      padding-bottom: 4px;
       scrollbar-width: thin;
+    }
+
+    /* Row 2: Linked Color Group Exact-Image Thumbnail Boxes (Right Column, Above Fold) */
+    .pdp-group-bar {
+      background: #FAF5EE;
+      border: 1px solid #e4d8c8;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .pdp-group-bar-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .pdp-group-kicker {
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+    .pdp-group-subtitle {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--dark-brown);
+      margin-top: 1px;
+    }
+    .pdp-group-arrows {
+      display: flex;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .pdp-group-arrow {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid #d5c7b4;
+      background: #fff;
+      color: var(--dark-brown);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .pdp-group-arrow:hover {
+      background: #f3eadc;
+      border-color: var(--dark-brown);
+    }
+    .pdp-group-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 2px 4px;
+      scrollbar-width: thin;
+      scroll-snap-type: x proximity;
+    }
+    .pdp-group-thumb {
+      width: 58px;
+      height: 58px;
+      flex-shrink: 0;
+      padding: 2px;
+      border-radius: 8px;
+      border: 2px solid #e0d6c8;
+      background: #fff;
+      cursor: pointer;
+      overflow: hidden;
+      scroll-snap-align: start;
+      transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .pdp-group-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 5px;
+      display: block;
+    }
+    .pdp-group-thumb:hover {
+      border-color: var(--dark-brown);
+      transform: translateY(-1px);
+    }
+    .pdp-group-thumb.active {
+      border-color: #20110A;
+      box-shadow: 0 0 0 2px #d4af37;
+    }
+    @media (max-width: 768px) {
+      .pdp-group-thumb {
+        width: 52px;
+        height: 52px;
+      }
+      .pdp-thumb-item {
+        width: 58px !important;
+        height: 74px !important;
+      }
     }
     .pdp-thumb-item {
       width: 72px;
@@ -464,6 +561,7 @@
 
 <script>
   let currentProduct = null;
+  let groupSiblings = [];
   let galleryImages = [];
   let allExtraImages = [];
   let productColors = [];
@@ -472,6 +570,29 @@
   let selectedSize = 'M';
   let qty = 1;
   let isProductLoading = false;
+
+  function escHtmlPdp(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function scrollGroupStrip(delta) {
+    const strip = document.getElementById('pdpGroupStrip');
+    if (strip) {
+      strip.scrollBy({ left: delta, behavior: 'smooth' });
+    }
+  }
+
+  async function switchToGroupProduct(targetProductId) {
+    if (!targetProductId || (currentProduct && currentProduct.id === targetProductId)) return;
+    try {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('id', targetProductId);
+      nextUrl.searchParams.delete('color');
+      window.history.replaceState({}, '', nextUrl.toString());
+    } catch (e) {}
+    isProductLoading = false;
+    await loadProductDetails(targetProductId);
+  }
 
   function buildGalleryForColor(colorObj) {
     const imgs = [];
@@ -568,11 +689,13 @@
     } catch (e) {}
   }
 
-  async function loadProductDetails() {
-    if (isProductLoading && currentProduct) return;
+  async function loadProductDetails(overrideProductId = null) {
+    if (isProductLoading && currentProduct && !overrideProductId) return;
     const urlParams = new URLSearchParams(window.location.search);
-    const productId = urlParams.get('id') || 'a1000000-0000-0000-0000-000000000001';
-    const requestedColor = (urlParams.get('color') || '').trim().toLowerCase();
+    const productId = (typeof overrideProductId === 'string' && overrideProductId)
+      ? overrideProductId
+      : (urlParams.get('id') || 'a1000000-0000-0000-0000-000000000001');
+    const requestedColor = overrideProductId ? '' : (urlParams.get('color') || '').trim().toLowerCase();
     const container = document.getElementById('pdpMain');
 
     const client = window.urSupabase || (window.supabase && typeof window.supabase.createClient === 'function' ? window.supabase.createClient(window.UR_CONFIG.SUPABASE_URL, window.UR_CONFIG.SUPABASE_ANON_KEY) : null);
@@ -594,6 +717,24 @@
 
       currentProduct = product;
       document.title = `${product.name} — Classic Collection Solapur`;
+
+      // 1B. Fetch Linked Color Group Siblings (when product belongs to a bulk-uploaded/linked group)
+      groupSiblings = [];
+      if (product.group_id) {
+        try {
+          const { data: sibs, error: sibErr } = await client
+            .from('products')
+            .select('id, name, main_image, price, mrp, color_label, group_name, status, created_at')
+            .eq('group_id', product.group_id)
+            .eq('status', 'published')
+            .order('created_at', { ascending: true });
+          if (!sibErr && Array.isArray(sibs) && sibs.length > 0) {
+            groupSiblings = sibs;
+          }
+        } catch (e) {
+          groupSiblings = [];
+        }
+      }
 
       // 2. Fetch Color Variants from product_colors table (include distinct main cover if not in product_colors)
       const rawColors = window.UR_PRODUCT_CARD
@@ -693,7 +834,46 @@
       const initialColorDisplayText = selectedColor
         ? (selectedColor.isCover ? 'Default (Cover)' : selectedColor.color_name + (selectedColor.is_in_stock === false ? ' (Out of Stock)' : ''))
         : '';
-      const colorDotsHtml = productColors.length > 0 ? `
+      const hasGroupSiblings = groupSiblings.length > 1;
+      const activeGroupLabel = currentProduct.color_label || currentProduct.name || '';
+      const groupHeading = currentProduct.group_name || 'Available Colors';
+      const groupSiblingsHtml = hasGroupSiblings ? `
+        <div class="pdp-group-bar">
+          <div class="pdp-group-bar-head">
+            <div>
+              <div class="pdp-group-kicker">AVAILABLE COLORS (${groupSiblings.length})</div>
+              <div class="pdp-group-subtitle">${escHtmlPdp(groupHeading)} · <strong id="pdpActiveGroupLabel">${escHtmlPdp(activeGroupLabel)}</strong></div>
+            </div>
+            <div class="pdp-group-arrows">
+              <button type="button" class="pdp-group-arrow" onclick="scrollGroupStrip(-200)" aria-label="Scroll colors left">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <button type="button" class="pdp-group-arrow" onclick="scrollGroupStrip(200)" aria-label="Scroll colors right">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="pdp-group-strip" id="pdpGroupStrip" role="group" aria-label="Available color variants">
+            ${groupSiblings.map((sib, idx) => {
+              const isAct = sib.id === currentProduct.id;
+              const sLbl = sib.color_label || sib.name || `Option ${idx + 1}`;
+              return `
+                <button
+                  type="button"
+                  class="pdp-group-thumb${isAct ? ' active' : ''}"
+                  onclick="switchToGroupProduct('${escHtmlPdp(sib.id)}')"
+                  title="${escHtmlPdp(sLbl)}"
+                  aria-label="View ${escHtmlPdp(sLbl)}"
+                >
+                  <img src="${escHtmlPdp(sib.main_image || 'images/logo.png')}" alt="${escHtmlPdp(sLbl)}" loading="lazy" decoding="async">
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      const colorDotsHtml = (!hasGroupSiblings && productColors.length > 0) ? `
         <div class="pdp-color-bar">
           <div class="pdp-color-bar-head">
             <span>Available Colors (${productColors.length})</span>
@@ -722,27 +902,30 @@
 
       container.innerHTML = `
         <div class="pdp-layout">
-          <!-- LEFT: GALLERY / SLIDER -->
+          <!-- LEFT: MAIN PHOTO + ROW 1 (ANGLE THUMBNAILS OF CURRENT COLOR) -->
           <div class="pdp-gallery-wrap">
             <div class="pdp-main-stage" id="mainStage"></div>
-            ${colorDotsHtml}
             <div class="pdp-thumbs-strip" id="thumbsStrip" style="${galleryImages.length > 1 ? '' : 'display:none;'}"></div>
+            ${colorDotsHtml}
           </div>
 
-          <!-- RIGHT: DETAILS & ACTIONS -->
-          <div class="pdp-details" style="display:flex;flex-direction:column;gap:18px;">
+          <!-- RIGHT: DETAILS, ROW 2 (EXACT IMAGE COLOR GROUP BOXES), SIZES & ACTIONS -->
+          <div class="pdp-details" style="display:flex;flex-direction:column;gap:14px;">
             <span style="font-size:11px;font-weight:700;color:var(--sale-red);letter-spacing:1px;text-transform:uppercase;">PREMIUM CLOTH MATERIAL</span>
-            <h1 style="font-family:var(--font-heading);font-size:2rem;font-weight:700;line-height:1.2;">${product.name}</h1>
+            <h1 style="font-family:var(--font-heading);font-size:clamp(1.5rem, 3vw, 2rem);font-weight:700;line-height:1.18;">${product.name}</h1>
             <div style="display:flex;align-items:baseline;gap:12px;">
-              <span style="font-size:1.6rem;font-weight:700;" id="pdpPriceVal">₹${initialDisplayPrice}${!isSingleSizeOnly && !selectedSize ? ' <span style="font-size:0.9rem;font-weight:500;color:var(--text-muted);">/ meter</span>' : ''}</span>
+              <span style="font-size:1.55rem;font-weight:700;" id="pdpPriceVal">₹${initialDisplayPrice}${!isSingleSizeOnly && !selectedSize ? ' <span style="font-size:0.9rem;font-weight:500;color:var(--text-muted);">/ meter</span>' : ''}</span>
               <span id="pdpMrpVal" style="text-decoration:line-through;color:var(--text-muted);font-size:1rem;${showInitialDiscount ? '' : 'display:none;'}">₹${product.mrp || 0}</span>
               <span id="pdpOffVal" style="color:var(--sale-red);font-weight:700;font-size:0.9rem;${showInitialDiscount ? '' : 'display:none;'}">${showInitialDiscount ? Math.round(((product.mrp - initialDisplayPrice)/product.mrp)*100) + '% OFF' : ''}</span>
             </div>
 
+            <!-- ROW 2: LINKED COLOR GROUP (EXACT IMAGE BOXES, VISIBLE IN SAME SCREEN VIEW) -->
+            ${groupSiblingsHtml}
+
             <!-- DYNAMIC PROMOTIONAL / EVENT COUPON BANNER -->
             <div id="pdpCouponBannerContainer"></div>
 
-            ${selectedColor ? `
+            ${(!hasGroupSiblings && selectedColor) ? `
               <div style="font-size:12.5px; font-weight:700; color:var(--text-secondary);">
                 Selected Color: <strong id="pdpDetailColorName" style="color:var(--black);">${initialColorDisplayText}</strong>
               </div>
@@ -753,7 +936,7 @@
                 <label style="font-weight:700;font-size:12px;letter-spacing:0.5px;text-transform:uppercase;display:block;margin-bottom:0;">Select Fabric Cut Length (Meters)</label>
                 <span id="selectedSizeLabel" style="font-size:12px; font-weight:700; color:var(--text-muted);">Cut: <strong>${selectedSize || 'Select Size'}</strong></span>
               </div>
-              <p style="font-size:11px; color:var(--text-muted); margin-bottom:8px;">1.2M (Nehru Jacket) · 1.6M (Shirt) · 2.0M (Pant) · 2.5M (Kurta) · 3.0M (Suit/Blazer)</p>
+              <p style="font-size:11px; color:var(--text-muted); margin-bottom:8px;">Pant: 1.2M · 1.3M · 1.4M · 1.5M · 2.0M &nbsp;|&nbsp; Shirt: 1.6M &nbsp;|&nbsp; Kurta: 2.5M &nbsp;|&nbsp; Suit/Blazer: 2.8M–5.0M</p>
               <div style="display:flex;gap:10px;flex-wrap:wrap;">
                 ${variantList.map(v => `
                   <button 
@@ -802,6 +985,12 @@
 
       // Touch swipe support for mobile
       setupTouchSwipe();
+
+      // Keep active sibling color thumbnail visible inside Row 2 strip
+      const activeGrpThumb = document.querySelector('#pdpGroupStrip .pdp-group-thumb.active');
+      if (activeGrpThumb && typeof activeGrpThumb.scrollIntoView === 'function') {
+        activeGrpThumb.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'center' });
+      }
     } catch (err) {
       console.error('loadProductDetails error:', err);
     } finally {

@@ -2109,6 +2109,55 @@ svg { display: block; }
   }
 }
 
+/* Exact-Image Square Thumbnails for Linked Product Color Groups on Cards */
+.prod-group-thumbs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 10px 2px;
+  flex-wrap: wrap;
+}
+.prod-group-thumb-btn {
+  width: 28px;
+  height: 28px;
+  padding: 1px;
+  border-radius: 5px;
+  border: 1.5px solid #dfd4c5;
+  background: #fff;
+  cursor: pointer;
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+.prod-group-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 3px;
+  display: block;
+}
+.prod-group-thumb-btn:hover {
+  border-color: var(--dark-brown);
+  transform: scale(1.06);
+}
+.prod-group-thumb-btn.active {
+  border-color: #20110A;
+  box-shadow: 0 0 0 1.5px #d4af37;
+}
+.prod-group-more {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--dark-brown);
+  background: #FAF5EE;
+  border: 1px solid #d4af37;
+  border-radius: 5px;
+  padding: 0 6px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 /* ============================================
    CLASSIC REEL SHOWCASE SECTION (INSTAGRAM REEL) — ROYAL GALLERY
    ============================================ */

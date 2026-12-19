@@ -548,7 +548,7 @@
         const raw = localStorage.getItem('classic_home_cache');
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.cacheVersion === 3) {
+          if (parsed && parsed.cacheVersion === 4) {
             cachedData = parsed;
           }
         }
@@ -615,7 +615,7 @@
         ? products.reduce((max, p) => (!max || (p.updated_at && p.updated_at > max)) ? p.updated_at : max, '') || new Date().toISOString()
         : new Date().toISOString();
       localStorage.setItem('classic_home_cache', JSON.stringify({
-        cacheVersion: 3,
+        cacheVersion: 4,
         banners,
         categories,
         products,

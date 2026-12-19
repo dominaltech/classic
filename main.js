@@ -691,22 +691,75 @@
     window.UR_PRODUCT_CARD = {
       normalizeColors,
       resolveSingleVariantPrice,
+      groupProducts: function(products) {
+        const list = Array.isArray(products) ? products : [];
+        const result = [];
+        const seenGroups = {};
+        list.forEach(p => {
+          if (!p) return;
+          const gid = p.group_id ? String(p.group_id).trim() : '';
+          if (!gid) {
+            result.push(p);
+            return;
+          }
+          if (!seenGroups[gid]) {
+            const rep = { ...p, __groupSiblings: [p] };
+            seenGroups[gid] = rep;
+            result.push(rep);
+          } else {
+            seenGroups[gid].__groupSiblings.push(p);
+          }
+        });
+        return result;
+      },
       render: function(p, options = {}) {
-        const colors = normalizeColors(p);
+        const groupSiblings = Array.isArray(p.__groupSiblings) ? p.__groupSiblings.filter(s => s && s.main_image) : [];
+        const hasGroup = groupSiblings.length > 1;
+        const colors = hasGroup ? [] : normalizeColors(p);
         const defaultColor = colors.find(c => c.is_default) || colors[0] || null;
-        const initialImg = (defaultColor && defaultColor.image_url) || p.main_image || 'images/logo.png';
-        const initialColorParam = (defaultColor && !defaultColor.isCover && defaultColor.color_name)
+        const initialImg = hasGroup
+          ? (p.main_image || groupSiblings[0].main_image || 'images/logo.png')
+          : ((defaultColor && defaultColor.image_url) || p.main_image || 'images/logo.png');
+        const initialColorParam = (!hasGroup && defaultColor && !defaultColor.isCover && defaultColor.color_name)
           ? `&color=${encodeURIComponent(defaultColor.color_name)}`
           : '';
         const productHref = `product.html?id=${encodeURIComponent(p.id)}${initialColorParam}`;
         const categoryLabel = options.categoryLabel
           || (p.categories && p.categories.name ? p.categories.name : 'CLASSIC COLLECTION SOLAPUR');
+        const displayTitle = hasGroup ? (p.group_name || p.name) : p.name;
         const { displayPrice } = resolveSingleVariantPrice(p);
         const mrpNum = p.mrp ? parseFloat(p.mrp) : 0;
         const priceNum = parseFloat(displayPrice) || 0;
         const hasDiscount = mrpNum > priceNum && mrpNum > 0;
 
-        const dotsHtml = colors.length > 0 ? `
+        // Exact-image square thumbnail boxes for Linked Product Color Groups
+        const groupThumbsHtml = hasGroup ? `
+          <div class="prod-group-thumbs" role="group" aria-label="Available colors for ${escHtml(displayTitle)}">
+            ${groupSiblings.slice(0, 8).map((s, idx) => {
+              const sLabel = s.color_label || s.name || `Option ${idx + 1}`;
+              const sPriceRes = resolveSingleVariantPrice(s);
+              return `
+                <button
+                  type="button"
+                  class="prod-group-thumb-btn${s.id === p.id ? ' active' : ''}"
+                  data-target-product-id="${escHtml(s.id)}"
+                  data-image-url="${escHtml(s.main_image || 'images/logo.png')}"
+                  data-label="${escHtml(sLabel)}"
+                  data-price="${escHtml(sPriceRes.displayPrice)}"
+                  data-mrp="${escHtml(s.mrp || '')}"
+                  title="${escHtml(sLabel)}"
+                  aria-label="Preview ${escHtml(sLabel)}"
+                >
+                  <img src="${escHtml(s.main_image || 'images/logo.png')}" alt="${escHtml(sLabel)}" loading="lazy" decoding="async">
+                </button>
+              `;
+            }).join('')}
+            ${groupSiblings.length > 8 ? `<a href="${productHref}" class="prod-group-more js-product-link">+${groupSiblings.length - 8}</a>` : ''}
+          </div>
+        ` : '';
+
+        // Existing single-product color dots (only when not a linked product group)
+        const dotsHtml = (!hasGroup && colors.length > 0) ? `
           <div class="prod-color-dots" role="group" aria-label="Available colors for ${escHtml(p.name)}">
             ${colors.map((c, idx) => {
               const isActive = defaultColor ? (c.id ? c.id === defaultColor.id : idx === 0) : idx === 0;
@@ -737,13 +790,13 @@
             <div class="prod-image-wrap">
               ${p.is_new_arrival ? '<span class="prod-tag">NEW</span>' : ''}
               <a href="${productHref}" class="js-product-link">
-                <img src="${escHtml(initialImg)}" class="prod-main-img" alt="${escHtml(p.name)}" loading="lazy" decoding="async">
+                <img src="${escHtml(initialImg)}" class="prod-main-img" alt="${escHtml(displayTitle)}" loading="lazy" decoding="async">
               </a>
             </div>
-            ${dotsHtml}
+            ${groupThumbsHtml || dotsHtml}
             <div class="prod-info">
-              <div class="product-category" style="font-size:11px;color:var(--text-muted);font-weight:700;">${escHtml(categoryLabel)}</div>
-              <a href="${productHref}" class="prod-name js-product-link" style="font-weight:700;font-size:14px;margin:4px 0;">${escHtml(p.name)}</a>
+              <div class="product-category" style="font-size:11px;color:var(--text-muted);font-weight:700;">${escHtml(categoryLabel)}${hasGroup ? ` · ${groupSiblings.length} COLORS` : ''}</div>
+              <a href="${productHref}" class="prod-name js-product-link" style="font-weight:700;font-size:14px;margin:4px 0;">${escHtml(displayTitle)}</a>
               <div class="prod-price-row">
                 <span class="prod-price">₹${displayPrice}</span>
                 ${hasDiscount ? `<span class="prod-mrp">₹${p.mrp}</span>` : ''}
@@ -756,25 +809,35 @@
 
       fetchPublishedProducts: async function(client, opts = {}) {
         if (!client) return { data: [], error: null };
-        const baseFields = opts.includeCategories
+        const baseWithGroup = opts.includeCategories
+          ? 'id, name, price, mrp, main_image, is_new_arrival, category_id, group_id, group_name, color_label, updated_at, categories(id, slug, name)'
+          : 'id, name, price, mrp, main_image, is_new_arrival, category_id, group_id, group_name, color_label, updated_at';
+        const baseLegacy = opts.includeCategories
           ? 'id, name, price, mrp, main_image, is_new_arrival, category_id, updated_at, categories(id, slug, name)'
           : 'id, name, price, mrp, main_image, is_new_arrival, category_id, updated_at';
         const colorSelect = 'product_colors(id, color_name, color_hex, image_url, is_default, is_in_stock, display_order)';
         const variantSelect = 'product_variants(size, price_override, is_in_stock, stock_quantity)';
 
+        const shouldGroup = opts.groupProducts !== false;
+        const fetchLimit = opts.limit ? (shouldGroup ? Math.max(opts.limit * 6, 60) : opts.limit) : null;
+
         const runQuery = async (fields) => {
           let q = client.from('products').select(fields).eq('status', 'published');
           if (opts.categoryId) q = q.eq('category_id', opts.categoryId);
           if (opts.orderByCreated !== false) q = q.order('created_at', { ascending: false });
-          if (opts.limit) q = q.limit(opts.limit);
+          if (fetchLimit) q = q.limit(fetchLimit);
           return await q;
         };
 
         const fieldCandidates = [
-          `${baseFields}, ${colorSelect}, ${variantSelect}`,
-          `${baseFields}, ${variantSelect}`,
-          `${baseFields}, ${colorSelect}`,
-          baseFields
+          `${baseWithGroup}, ${colorSelect}, ${variantSelect}`,
+          `${baseWithGroup}, ${variantSelect}`,
+          `${baseWithGroup}, ${colorSelect}`,
+          baseWithGroup,
+          `${baseLegacy}, ${colorSelect}, ${variantSelect}`,
+          `${baseLegacy}, ${variantSelect}`,
+          `${baseLegacy}, ${colorSelect}`,
+          baseLegacy
         ];
 
         let res = { data: [], error: null };
@@ -782,7 +845,14 @@
           res = await runQuery(fieldCandidates[i]);
           if (!res.error) break;
         }
-        return { data: res.data || [], error: res.error };
+        let rows = res.data || [];
+        if (shouldGroup) {
+          rows = this.groupProducts(rows);
+        }
+        if (opts.limit && rows.length > opts.limit) {
+          rows = rows.slice(0, opts.limit);
+        }
+        return { data: rows, error: res.error };
       },
 
       fetchProductColors: async function(client, productId) {
@@ -801,8 +871,56 @@
       }
     };
 
-    // Global delegated handler for clicking color dots below product photos
+    // Global delegated handler for clicking color dots & group image thumbnails on cards
     document.addEventListener('click', function(e) {
+      const grpBtn = e.target && e.target.closest ? e.target.closest('.prod-group-thumb-btn') : null;
+      if (grpBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const card = grpBtn.closest('.product-card');
+        if (!card) return;
+
+        const targetId = grpBtn.getAttribute('data-target-product-id');
+        const newImgUrl = grpBtn.getAttribute('data-image-url');
+        const newPrice = parseFloat(grpBtn.getAttribute('data-price'));
+        const newMrp = parseFloat(grpBtn.getAttribute('data-mrp'));
+
+        card.querySelectorAll('.prod-group-thumb-btn').forEach(b => b.classList.remove('active'));
+        grpBtn.classList.add('active');
+
+        const mainImg = card.querySelector('.prod-main-img') || card.querySelector('.prod-image-wrap img');
+        if (mainImg && newImgUrl && mainImg.getAttribute('src') !== newImgUrl) {
+          mainImg.classList.add('is-switching');
+          mainImg.src = newImgUrl;
+          setTimeout(() => mainImg.classList.remove('is-switching'), 160);
+        }
+
+        if (targetId) {
+          const nextHref = `product.html?id=${encodeURIComponent(targetId)}`;
+          card.querySelectorAll('a.js-product-link').forEach(link => {
+            link.setAttribute('href', nextHref);
+          });
+        }
+
+        if (!isNaN(newPrice)) {
+          const priceEl = card.querySelector('.prod-price');
+          if (priceEl) priceEl.textContent = `₹${newPrice}`;
+          const mrpEl = card.querySelector('.prod-mrp');
+          const offEl = card.querySelector('.prod-off');
+          const hasDisc = !isNaN(newMrp) && newMrp > newPrice && newMrp > 0;
+          if (mrpEl) {
+            mrpEl.style.display = hasDisc ? 'inline' : 'none';
+            if (hasDisc) mrpEl.textContent = `₹${newMrp}`;
+          }
+          if (offEl) {
+            offEl.style.display = hasDisc ? 'inline' : 'none';
+            if (hasDisc) offEl.textContent = `${Math.round(((newMrp - newPrice) / newMrp) * 100)}% OFF`;
+          }
+        }
+        return;
+      }
+
       const dot = e.target && e.target.closest ? e.target.closest('.prod-color-dot') : null;
       if (!dot) return;
 
